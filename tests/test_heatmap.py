@@ -1,22 +1,36 @@
-from heatmap import aggregate, render
+import json
+import re
+
+from heatmap import aggregate, payload, render
 
 
-def test_aggregate_and_render():
-    rows = [
-        {"site_updated_at": "2026-10-29 20:20", "venue": "健身中心", "count": "30", "optimal": "80"},
-        {"site_updated_at": "2026-10-29 20:10", "venue": "健身中心", "count": "50", "optimal": "80"},
-    ]
-    agg = aggregate(rows)
-    assert agg["健身中心"][(3, "20:00")] == (40, 80, 2)
-    page = render(rows)
-    assert "median 40 / optimal 80 (2 samples)" in page
-    assert "<script" not in page
+def row(at, count, venue="健身中心", optimal=80, mx=161):
+    return {"site_updated_at": at, "venue": venue, "count": str(count),
+            "optimal": str(optimal), "max": str(mx)}
+
+
+def test_payload_has_median_peak_and_samples():
+    rows = [row("2026-10-29 20:10", 50), row("2026-10-29 20:20", 30), row("2026-11-05 20:05", 70)]
+    cell = payload(rows)["venues"][0]["cells"]["3|20:00"]
+    assert (cell["med"], cell["max"], cell["n"], cell["opt"]) == (50, 70, 3, 80)
+    assert cell["s"] == [[0, 50], [0, 30], [7, 70]]
+
+
+def test_payload_hours_and_latest():
+    p = payload([row("2026-10-29 20:10", 50)])
+    assert p["hours"][0] == ["08:00", "22:00"] and p["hours"][6] == ["09:00", "18:00"]
+    assert p["venues"][0]["latest"] == {"at": "2026-10-29 20:10", "count": 50}
+    assert p["venues"][1]["latest"] is None
 
 
 def test_ignores_samples_outside_opening_hours():
-    rows = [
-        # Sunday 19:00 (closed at 18:00) and Thursday 07:30 (opens at 08:00).
-        {"site_updated_at": "2026-11-01 19:00", "venue": "健身中心", "count": "0", "optimal": "80"},
-        {"site_updated_at": "2026-10-29 07:30", "venue": "健身中心", "count": "0", "optimal": "80"},
-    ]
+    # Sunday 19:00 (closed at 18:00) and Thursday 07:30 (opens at 08:00).
+    rows = [row("2026-11-01 19:00", 0), row("2026-10-29 07:30", 0)]
     assert aggregate(rows) == {}
+
+
+def test_render_embeds_data_without_external_scripts():
+    page = render([row("2026-10-29 20:10", 50)])
+    assert "<script src" not in page
+    data = re.search(r'<script id="data" type="application/json">(.*?)</script>', page, re.S).group(1)
+    assert json.loads(data)["samples"] == 1

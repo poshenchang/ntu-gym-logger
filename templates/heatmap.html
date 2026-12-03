@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>NTU Gym Crowd</title>
+<style>
+  :root {
+    --text: #eef1ff;
+    --muted: rgba(238, 241, 255, .62);
+    --faint: rgba(238, 241, 255, .38);
+    --glass: rgba(255, 255, 255, .07);
+    --glass-strong: rgba(20, 24, 52, .72);
+    --stroke: rgba(255, 255, 255, .16);
+    --highlight: rgba(255, 255, 255, .22);
+    --closed: rgba(255, 255, 255, .04);
+    --cell-text: #10131f;
+    --accent: #9fb4ff;
+    --bg: #0b1026;
+    --shadow: 0 10px 40px rgba(0, 0, 0, .35);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --text: #141833;
+      --muted: rgba(20, 24, 51, .64);
+      --faint: rgba(20, 24, 51, .4);
+      --glass: rgba(255, 255, 255, .45);
+      --glass-strong: rgba(255, 255, 255, .82);
+      --stroke: rgba(255, 255, 255, .7);
+      --highlight: rgba(255, 255, 255, .9);
+      --closed: rgba(20, 24, 51, .05);
+      --accent: #3d55c9;
+      --bg: #e9edff;
+      --shadow: 0 10px 40px rgba(40, 50, 110, .15);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text); background: var(--bg);
+    font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans TC", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Fallback/underlay for the WebGL gradient */
+  #bg-fallback, #bg {
+    position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none;
+  }
+  #bg-fallback {
+    background:
+      radial-gradient(60% 50% at 15% 10%, #2a3a9a 0%, transparent 70%),
+      radial-gradient(50% 50% at 90% 30%, #0f6a70 0%, transparent 70%),
+      radial-gradient(60% 60% at 50% 100%, #6b2a6b 0%, transparent 70%), var(--bg);
+  }
+  @media (prefers-color-scheme: light) {
+    #bg-fallback {
+      background:
+        radial-gradient(60% 50% at 15% 10%, #cdd6ff 0%, transparent 70%),
+        radial-gradient(50% 50% at 90% 30%, #c6ecef 0%, transparent 70%),
+        radial-gradient(60% 60% at 50% 100%, #f7d6e8 0%, transparent 70%), var(--bg);
+    }
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--stroke);
+    box-shadow: inset 0 1px 0 var(--highlight), var(--shadow);
+    border-radius: 22px;
+  }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  h1 { font-size: 22px; letter-spacing: -.01em; margin: 0; font-weight: 650; }
+  h1 small { display: block; font-size: 12px; font-weight: 450; color: var(--muted); letter-spacing: 0; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 999px; gap: 2px; }
+  .seg button {
+    font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0;
+    padding: 6px 14px; border-radius: 999px; cursor: pointer; transition: background .2s, color .2s;
+  }
+  .seg button[aria-pressed="true"] { color: var(--text); background: var(--highlight); }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .hero { padding: 18px 20px; display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: end; margin-bottom: 14px; }
+  .hero .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .hero .big { font-size: 52px; font-weight: 700; line-height: 1; letter-spacing: -.03em; }
+  .hero .sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .hero .typical { text-align: right; font-size: 13px; color: var(--muted); }
+  .hero .typical b { display: block; font-size: 22px; color: var(--text); }
+  .meter { grid-column: 1 / -1; position: relative; height: 8px; border-radius: 99px; background: var(--closed); overflow: hidden; margin-top: 6px; }
+  .meter i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; transition: width .6s cubic-bezier(.2,.8,.2,1); }
+  .meter b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: .55; }
+  .hero .foot { grid-column: 1 / -1; font-size: 12px; color: var(--faint); }
+
+  .best { padding: 14px 16px; margin-bottom: 14px; }
+  .best h2, .card h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    font: inherit; font-size: 13px; color: var(--text); cursor: pointer;
+    border: 1px solid var(--stroke); background: var(--closed); border-radius: 999px; padding: 5px 12px;
+  }
+  .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  .chip small { color: var(--muted); margin-left: 4px; }
+  .best p { margin: 0; color: var(--muted); font-size: 13px; }
+
+  .card { padding: 14px 12px 16px; }
+  .card h2 { padding: 0 4px; }
+  .card h2 small { display: block; margin-top: 2px; text-transform: none; letter-spacing: 0; font-weight: 450; color: var(--faint); }
+  .grid { display: grid; grid-template-columns: 40px repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .grid .dh {
+    position: sticky; top: 0; z-index: 2; text-align: center; font-size: 12px; color: var(--muted);
+    padding: 6px 0; font-weight: 600; border-radius: 8px;
+    background: var(--glass-strong); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+  .grid .dh.today { color: var(--accent); }
+  .grid .th { font-size: 11px; color: var(--faint); text-align: right; padding-right: 6px; align-self: center; }
+  .grid .th.half { opacity: .0; }
+  .cell {
+    position: relative; height: 36px; border: 0; border-radius: 8px; padding: 0; font: inherit; cursor: pointer;
+    color: var(--cell-text); display: flex; flex-direction: column; align-items: center; justify-content: center;
+    line-height: 1.05; transition: transform .15s, box-shadow .15s;
+  }
+  .cell:hover { transform: scale(1.08); z-index: 1; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .cell:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+  .cell b { font-size: 13px; font-weight: 650; }
+  .cell small { font-size: 9.5px; opacity: .68; }
+  .cell.thin { opacity: .55; }
+  .cell.now { box-shadow: 0 0 0 2px var(--text), 0 0 18px var(--accent); }
+  .closed, .empty { height: 36px; border-radius: 8px; background: var(--closed); }
+  .closed { background: repeating-linear-gradient(135deg, var(--closed) 0 4px, transparent 4px 8px); }
+  .legend { display: flex; align-items: center; gap: 10px; margin: 14px 4px 0; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .legend .bar { flex: 1; min-width: 140px; height: 8px; border-radius: 99px; position: relative; }
+  .legend .bar span { position: absolute; top: 12px; transform: translateX(-50%); font-size: 11px; color: var(--faint); white-space: nowrap; }
+  .legend .key { display: flex; align-items: center; gap: 6px; }
+  .legend .key .sw { width: 30px; height: 22px; border-radius: 6px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; color: var(--cell-text); background: oklch(.84 .12 160); }
+  .legend .key .sw b { font-size: 10px; } .legend .key .sw small { font-size: 8px; opacity: .7; }
+  footer { margin-top: 18px; text-align: center; font-size: 12px; color: var(--faint); }
+
+  dialog {
+    border: 1px solid var(--stroke); color: var(--text); padding: 0; width: min(560px, 100%); max-height: 88vh;
+    background: var(--glass-strong); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+    box-shadow: inset 0 1px 0 var(--highlight), 0 20px 60px rgba(0,0,0,.45); border-radius: 24px;
+  }
+  dialog::backdrop { background: rgba(5, 8, 20, .35); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+  dialog[open] { animation: rise .28s cubic-bezier(.2,.8,.2,1); }
+  @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+  @media (max-width: 600px) {
+    dialog { margin: auto 0 0; max-width: 100%; border-radius: 24px 24px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
+  }
+  .sheet { padding: 18px 18px 20px; }
+  .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .sheet-head h3 { margin: 0; font-size: 19px; }
+  .sheet-head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+  .sheet-nav { display: flex; gap: 6px; }
+  .icon-btn {
+    font: inherit; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--stroke);
+    background: var(--closed); color: var(--text); cursor: pointer; font-size: 16px; line-height: 1;
+  }
+  .icon-btn:disabled { opacity: .3; cursor: default; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 0 6px; }
+  .stat { background: var(--closed); border-radius: 14px; padding: 10px; }
+  .stat small { display: block; font-size: 11px; color: var(--muted); }
+  .stat b { font-size: 19px; white-space: nowrap; }
+  .sheet h4 { margin: 16px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .sheet .note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  svg text { fill: var(--faint); font-size: 10px; font-family: inherit; }
+  svg .axis { stroke: var(--stroke); }
+  svg .ref { stroke: var(--text); stroke-dasharray: 3 3; opacity: .55; }
+  svg .refl { fill: var(--muted); }
+  svg .dot { stroke: var(--bg); stroke-width: 1; }
+  @media (prefers-color-scheme: light) { svg .dot { stroke: rgba(20,24,51,.45); } }
+  @media (prefers-reduced-motion: reduce) {
+    *, dialog[open] { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="bg-fallback"></div>
+<canvas id="bg" aria-hidden="true"></canvas>
+<main>
+  <header>
+    <h1>NTU Gym Crowd <small>綜合體育館 · how busy it usually is</small></h1>
+    <div class="controls">
+      <div class="seg glass" id="venue-seg" role="group" aria-label="Venue"></div>
+      <div class="seg glass" id="metric-seg" role="group" aria-label="Colour by">
+        <button data-metric="med">Median</button><button data-metric="max">Peak</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero glass" id="hero"></section>
+  <section class="best glass" id="best"></section>
+
+  <section class="card glass">
+    <h2><span id="grid-title"></span><small>tap a slot for its distribution</small></h2>
+    <div class="grid" id="grid"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <footer id="foot"></footer>
+</main>
+
+<dialog id="sheet" aria-labelledby="sheet-title"><div class="sheet" id="sheet-body"></div></dialog>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const SLOTS = [];
+for (let h = 8; h < 22; h++) for (const m of ["00", "30"]) SLOTS.push(String(h).padStart(2, "0") + ":" + m);
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+const state = {
+  venue: Math.min(+(store.get("venue") || 0), D.venues.length - 1) || 0,
+  metric: store.get("metric") === "max" ? "max" : "med",
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const $ = id => document.getElementById(id);
+
+// ---------- colour: count / optimal mapped teal → green → amber → rose (OKLCH) ----------
+const STOPS = [[0, .80, .10, 195], [.5, .85, .15, 150], [1, .84, .16, 80], [1.5, .68, .19, 22]];
+function heat(ratio) {
+  const r = Math.max(0, Math.min(1.5, ratio));
+  let i = 0;
+  while (i < STOPS.length - 2 && r > STOPS[i + 1][0]) i++;
+  const [a, b] = [STOPS[i], STOPS[i + 1]];
+  const t = (r - a[0]) / (b[0] - a[0]);
+  const mix = k => a[k] + (b[k] - a[k]) * t;
+  return `oklch(${mix(1).toFixed(3)} ${mix(2).toFixed(3)} ${mix(3).toFixed(1)})`;
+}
+
+// ---------- time in Taipei ----------
+function taipeiNow() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Taipei", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  const wd = DAYS.indexOf(p.weekday);
+  const mins = +p.hour * 60 + +p.minute;
+  const slot = String(p.hour).padStart(2, "0") + ":" + (+p.minute >= 30 ? "30" : "00");
+  return { wd, mins, slot };
+}
+const toMin = s => +s.slice(0, 2) * 60 + +s.slice(3);
+const isOpen = (wd, slot) => { const [o, c] = D.hours[wd]; return toMin(slot) >= toMin(o) && toMin(slot) < toMin(c); };
+const slotEnd = s => { const m = toMin(s) + 30; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+
+// ---------- stats ----------
+function quantile(sorted, q) {
+  if (!sorted.length) return NaN;
+  const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+const fmt = x => Number.isFinite(x) ? (Math.round(x * 10) / 10).toString().replace(/\.0$/, "") : "–";
+const venue = () => D.venues[state.venue];
+
+// ---------- controls ----------
+function renderControls() {
+  $("venue-seg").innerHTML = D.venues.map((v, i) =>
+    `<button data-venue="${i}" aria-pressed="${i === state.venue}">${esc(v.label)} <span lang="zh-Hant">${esc(v.name)}</span></button>`).join("");
+  for (const b of $("metric-seg").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.metric === state.metric);
+}
+$("venue-seg").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.venue = +b.dataset.venue; store.set("venue", state.venue); render();
+});
+$("metric-seg").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.metric = b.dataset.metric; store.set("metric", state.metric); render();
+});
+
+// ---------- hero: latest reading vs typical ----------
+function renderHero() {
+  const v = venue(), now = taipeiNow(), L = v.latest;
+  if (!L) { $("hero").innerHTML = `<div class="label">No data yet</div>`; return; }
+  const ratio = L.count / v.optimal;
+  const typical = v.cells[`${now.wd}|${now.slot}`];
+  const open = isOpen(now.wd, now.slot);
+  const at = L.at.replace(/^(\d{4})-(\d\d)-(\d\d) /, (_, y, m, d) => `${+m}/${+d} `);
+  const ageMin = Math.round((Date.now() - new Date(L.at.replace(" ", "T") + ":00+08:00")) / 60000);
+  const age = ageMin < 60 ? `${ageMin} min ago` : ageMin < 1440 ? `${Math.round(ageMin / 60)} h ago` : `${Math.round(ageMin / 1440)} d ago`;
+  $("hero").innerHTML = `
+    <div>
+      <div class="label">Latest reading · ${esc(v.label)}</div>
+      <div class="big">${L.count}</div>
+      <div class="sub">optimal ${v.optimal} · max ${v.max}</div>
+    </div>
+    <div class="typical">${open
+      ? (typical ? `Usually now<b>${Math.round(typical.med)}</b>peak ${typical.max}` : `Usually now<b>–</b>no data yet`)
+      : `Closed now<b>${esc(nextOpen(now))}</b>`}</div>
+    <div class="meter" title="count relative to max capacity">
+      <i style="width:${Math.min(100, L.count / v.max * 100)}%;background:${heat(ratio)}"></i>
+      <b style="left:${v.optimal / v.max * 100}%" title="optimal"></b>
+    </div>
+    <div class="foot">Updated ${esc(at)} (${age}) · bar marker = optimal (${v.optimal})</div>`;
+}
+function nextOpen(now) {
+  for (let k = 0; k < 8; k++) {
+    const wd = (now.wd + k) % 7, [o, c] = D.hours[wd];
+    if (k === 0 && now.mins < toMin(o)) return `opens ${o}`;
+    if (k > 0) return `opens ${k === 1 ? "tomorrow" : DAYS[wd]} ${o}`;
+  }
+  return "";
+}
+
+// ---------- quietest slots left today ----------
+function renderBest() {
+  const v = venue(), now = taipeiNow();
+  const [o, c] = D.hours[now.wd];
+  const start = Math.max(toMin(now.slot), toMin(o));
+  const options = SLOTS.filter(s => toMin(s) >= start && toMin(s) < toMin(c))
+    .map(s => ({ s, cell: v.cells[`${now.wd}|${s}`] }))
+    .filter(x => x.cell && x.cell.n >= 3)
+    .sort((a, b) => a.cell.med - b.cell.med || toMin(a.s) - toMin(b.s))
+    .slice(0, 4)
+    .sort((a, b) => toMin(a.s) - toMin(b.s));
+  $("best").innerHTML = `<h2>Quietest times left today</h2>` + (options.length
+    ? `<div class="chips">${options.map(x =>
+        `<button class="chip" data-key="${now.wd}|${x.s}"><i style="background:${heat(x.cell.med / x.cell.opt)}"></i>${x.s}<small>~${Math.round(x.cell.med)}</small></button>`).join("")}</div>`
+    : `<p>${toMin(now.slot) >= toMin(c) ? "Closed for today." : "Not enough data for the rest of today yet."} Tap any slot below to see its pattern.</p>`);
+}
+$("best").addEventListener("click", e => { const b = e.target.closest("[data-key]"); if (b) openSheet(b.dataset.key); });
+
+// ---------- grid ----------
+function renderGrid() {
+  const v = venue(), now = taipeiNow(), m = state.metric;
+  $("grid-title").textContent = `${m === "med" ? "Median" : "Peak"} count · ${v.label}`;
+  const html = [`<div></div>`];
+  DAYS.forEach((d, i) => html.push(`<div class="dh${i === now.wd ? " today" : ""}">${d}</div>`));
+  for (const s of SLOTS) {
+    html.push(`<div class="th${s.endsWith(":30") ? " half" : ""}">${s}</div>`);
+    for (let wd = 0; wd < 7; wd++) {
+      const key = `${wd}|${s}`, cell = v.cells[key];
+      if (!isOpen(wd, s)) { html.push(`<div class="closed" title="closed"></div>`); continue; }
+      if (!cell) { html.push(`<div class="empty" title="no data yet"></div>`); continue; }
+      const val = cell[m];
+      const cls = ["cell"];
+      if (cell.n < 3) cls.push("thin");
+      if (wd === now.wd && s === now.slot) cls.push("now");
+      html.push(`<button class="${cls.join(" ")}" data-key="${key}" style="background:${heat(val / cell.opt)}"
+        aria-label="${DAY_LONG[wd]} ${s}: median ${fmt(cell.med)}, peak ${cell.max}, ${cell.n} samples"
+        title="${DAYS[wd]} ${s}–${slotEnd(s)} · median ${fmt(cell.med)} · peak ${cell.max} · n=${cell.n}">
+        <b>${m === "med" ? Math.round(cell.med) : cell.max}</b><small>${m === "med" ? "↑" + cell.max : "~" + Math.round(cell.med)}</small></button>`);
+    }
+  }
+  $("grid").innerHTML = html.join("");
+
+  const stops = [0, .25, .5, .75, 1, 1.25, 1.5].map(r => `${heat(r)} ${r / 1.5 * 100}%`).join(",");
+  $("legend").innerHTML = `
+    <span class="key"><span class="sw"><b>${m === "med" ? "42" : "71"}</b><small>${m === "med" ? "↑71" : "~42"}</small></span>
+      ${m === "med" ? "median / ↑peak" : "peak / ~median"}</span>
+    <div class="bar" style="background:linear-gradient(90deg,${stops})">
+      <span style="left:0">empty</span><span style="left:66.7%">optimal</span><span style="left:100%">1.5×</span>
+    </div>`;
+}
+$("grid").addEventListener("click", e => { const b = e.target.closest(".cell"); if (b) openSheet(b.dataset.key); });
+
+// ---------- detail sheet ----------
+let sheetKey = null;
+function neighbours(key) {
+  const v = venue(), keys = [];
+  const [wd] = key.split("|");
+  for (const s of SLOTS) if (v.cells[`${wd}|${s}`]) keys.push(`${wd}|${s}`);
+  const i = keys.indexOf(key);
+  return [keys[i - 1], keys[i + 1]];
+}
+function openSheet(key) {
+  sheetKey = key;
+  const v = venue(), cell = v.cells[key];
+  if (!cell) return;
+  const [wd, s] = key.split("|");
+  const counts = cell.s.map(x => x[1]).sort((a, b) => a - b);
+  const p25 = quantile(counts, .25), p75 = quantile(counts, .75);
+  const over = counts.filter(c => c > cell.opt).length / counts.length;
+  const [prev, next] = neighbours(key);
+  const days = new Set(cell.s.map(x => x[0])).size;
+  $("sheet-body").innerHTML = `
+    <div class="sheet-head">
+      <div><h3 id="sheet-title">${DAY_LONG[wd]} ${s}–${slotEnd(s)}</h3>
+        <p>${esc(v.label)} ${esc(v.name)} · ${cell.n} samples over ${days} ${days === 1 ? "day" : "days"}</p></div>
+      <div class="sheet-nav">
+        <button class="icon-btn" data-go="${prev || ""}" ${prev ? "" : "disabled"} aria-label="Previous slot">‹</button>
+        <button class="icon-btn" data-go="${next || ""}" ${next ? "" : "disabled"} aria-label="Next slot">›</button>
+        <button class="icon-btn" data-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><small>Median</small><b>${fmt(cell.med)}</b></div>
+      <div class="stat"><small>Typical</small><b>${Math.round(p25)}–${Math.round(p75)}</b></div>
+      <div class="stat"><small>Peak</small><b>${cell.max}</b></div>
+      <div class="stat"><small>Low</small><b>${counts[0]}</b></div>
+    </div>
+    <h4>Distribution of head count</h4>
+    ${histogram(counts, cell.opt, cell.med)}
+    <p class="note">Above optimal (${fmt(cell.opt)}) ${Math.round(over * 100)}% of the time. “Typical” is the middle 50% of readings.</p>
+    <h4>Each reading by date</h4>
+    ${timeline(cell.s, cell.opt)}`;
+  const d = $("sheet");
+  if (!d.open) d.showModal();
+}
+$("sheet").addEventListener("click", e => {
+  if (e.target === e.currentTarget || e.target.closest("[data-close]")) return $("sheet").close();
+  const g = e.target.closest("[data-go]"); if (g && g.dataset.go) openSheet(g.dataset.go);
+});
+document.addEventListener("keydown", e => {
+  if (!$("sheet").open) return;
+  const [prev, next] = neighbours(sheetKey);
+  if (e.key === "ArrowLeft" && prev) openSheet(prev);
+  if (e.key === "ArrowRight" && next) openSheet(next);
+});
+
+const W = 520, PAD = { l: 28, r: 10, t: 14, b: 22 };
+const HT = 30; // histogram: room above the bars for reference labels
+function histogram(counts, opt, med) {
+  const H = 160, top = Math.max(counts[counts.length - 1], opt);
+  const bw = Math.max(1, Math.ceil(top / 24 / 5) * 5 || 5);
+  const nb = Math.floor(top / bw) + 1, bins = new Array(nb).fill(0);
+  for (const c of counts) bins[Math.floor(c / bw)]++;
+  const ymax = Math.max(...bins);
+  const x = v => PAD.l + v / (nb * bw) * (W - PAD.l - PAD.r);
+  const y = v => H - PAD.b - v / ymax * (H - HT - PAD.b);
+  let out = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Histogram of readings">`;
+  out += `<line class="axis" x1="${PAD.l}" x2="${W - PAD.r}" y1="${H - PAD.b}" y2="${H - PAD.b}"/>`;
+  bins.forEach((n, i) => {
+    if (!n) return;
+    const x0 = x(i * bw) + 1, x1 = x((i + 1) * bw) - 1;
+    out += `<rect x="${x0}" y="${y(n)}" width="${Math.max(1, x1 - x0)}" height="${H - PAD.b - y(n)}" rx="3" fill="${heat((i + .5) * bw / opt)}">
+      <title>${i * bw}–${(i + 1) * bw - 1} people: ${n} reading${n > 1 ? "s" : ""}</title></rect>`;
+  });
+  const ticks = 5, step = Math.ceil(nb * bw / ticks / 10) * 10 || 10;
+  for (let t = 0; t <= nb * bw; t += step) out += `<text x="${x(t)}" y="${H - 6}" text-anchor="middle">${t}</text>`;
+  out += `<text x="${PAD.l - 6}" y="${y(ymax) + 4}" text-anchor="end">${ymax}</text>`;
+  const side = v => v > nb * bw * .6 ? ["end", -4] : ["start", 4];
+  const [oa, od] = side(opt), [ma, md] = side(med);
+  out += `<line class="ref" x1="${x(opt)}" x2="${x(opt)}" y1="4" y2="${H - PAD.b}"/>`;
+  out += `<text class="refl" x="${x(opt) + od}" y="11" text-anchor="${oa}">optimal ${fmt(opt)}</text>`;
+  out += `<line x1="${x(med)}" x2="${x(med)}" y1="16" y2="${H - PAD.b}" stroke="var(--accent)" stroke-width="2"/>`;
+  out += `<text x="${x(med) + md}" y="24" text-anchor="${ma}" style="fill:var(--accent)">median ${fmt(med)}</text>`;
+  return out + `</svg>`;
+}
+function timeline(samples, opt) {
+  const H = 130, first = new Date(D.first + "T00:00:00+08:00");
+  const dmax = Math.max(...samples.map(s => s[0])), dmin = Math.min(...samples.map(s => s[0]));
+  const span = Math.max(1, dmax - dmin);
+  const top = Math.max(opt, ...samples.map(s => s[1])) * 1.08;
+  const x = d => PAD.l + 6 + (d - dmin) / span * (W - PAD.l - PAD.r - 12);
+  const y = v => H - PAD.b - v / top * (H - PAD.t - PAD.b);
+  const label = d => { const t = new Date(first.getTime() + d * 864e5); return `${t.getMonth() + 1}/${t.getDate()}`; };
+  let out = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Readings over time">`;
+  out += `<line class="axis" x1="${PAD.l}" x2="${W - PAD.r}" y1="${H - PAD.b}" y2="${H - PAD.b}"/>`;
+  out += `<line class="ref" x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(opt)}" y2="${y(opt)}"/>`;
+  out += `<text x="${PAD.l - 6}" y="${y(opt) + 3}" text-anchor="end">${fmt(opt)}</text>`;
+  out += `<text x="${PAD.l - 6}" y="${H - PAD.b + 3}" text-anchor="end">0</text>`;
+  for (const [d, c] of samples) {
+    out += `<circle cx="${x(d)}" cy="${y(c)}" r="3.5" fill="${heat(c / opt)}" class="dot"><title>${label(d)}: ${c}</title></circle>`;
+  }
+  out += `<text x="${x(dmin)}" y="${H - 6}" text-anchor="start">${label(dmin)}</text>`;
+  if (dmax > dmin) out += `<text x="${x(dmax)}" y="${H - 6}" text-anchor="end">${label(dmax)}</text>`;
+  return out + `</svg>`;
+}
+
+function render() {
+  renderControls(); renderHero(); renderBest(); renderGrid();
+  if ($("sheet").open && sheetKey) openSheet(sheetKey);
+  const f = D.first ? new Date(D.first + "T00:00:00+08:00") : null;
+  $("foot").textContent = f
+    ? `${D.samples.toLocaleString()} readings since ${f.getMonth() + 1}/${f.getDate()} · opening hours only · times in Taipei`
+    : "No data yet";
+}
+render();
+setInterval(() => { renderHero(); renderBest(); renderGrid(); }, 60000);
+
+// ---------- animated mesh-gradient background (WebGL, no libraries) ----------
+(function background() {
+  const canvas = $("bg");
+  const gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
+  if (!gl) { canvas.remove(); return; }
+  const vs = `attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
+  const fs = `precision mediump float;
+    uniform vec2 r;uniform float t;uniform vec3 c0,c1,c2,c3;
+    float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+    float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p*=2.02;a*=.5;}return v;}
+    void main(){
+      vec2 uv=gl_FragCoord.xy/r;vec2 p=uv*vec2(r.x/r.y,1.)*1.4;
+      vec2 q=vec2(fbm(p+t*.035),fbm(p+vec2(5.2,1.3)-t*.025));
+      vec2 w=vec2(fbm(p+2.6*q+vec2(1.7,9.2)+t*.045),fbm(p+2.6*q+vec2(8.3,2.8)-t*.03));
+      float f=fbm(p+2.4*w);
+      vec3 col=mix(c0,c1,smoothstep(.15,.85,f));
+      col=mix(col,c2,smoothstep(.35,.95,length(q))*.85);
+      col=mix(col,c3,smoothstep(.45,1.,w.y)*.7);
+      col*=.88+.12*smoothstep(1.2,.2,length(uv-.5));
+      gl_FragColor=vec4(col,1.);}`;
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { canvas.remove(); return; }
+    gl.attachShader(prog, s);
+  }
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const u = k => gl.getUniformLocation(prog, k);
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  const dark = matchMedia("(prefers-color-scheme: dark)"), light = matchMedia("(prefers-color-scheme: light)");
+  const setPalette = () => {
+    const pal = light.matches ? ["#e6eaff", "#cfe4fb", "#f5d7ea", "#d3f1ea"] : ["#0a0f2a", "#1e2f86", "#0d6870", "#73307a"];
+    ["c0", "c1", "c2", "c3"].forEach((k, i) => gl.uniform3fv(u(k), hex(pal[i])));
+  };
+  setPalette(); light.addEventListener?.("change", () => { setPalette(); draw(performance.now()); });
+  const SCALE = .35; // the gradient is smooth, so render small and let CSS upscale
+  const resize = () => {
+    canvas.width = Math.max(1, Math.round(innerWidth * SCALE));
+    canvas.height = Math.max(1, Math.round(innerHeight * SCALE));
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(u("r"), canvas.width, canvas.height);
+  };
+  const tLoc = u("t"), t0 = performance.now();
+  const draw = now => { gl.uniform1f(tLoc, (now - t0) / 1000 + 20); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  resize(); addEventListener("resize", () => { resize(); draw(performance.now()); });
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let last = 0;
+  const loop = now => {
+    if (!document.hidden && !still.matches && now - last > 33) { draw(now); last = now; }
+    requestAnimationFrame(loop);
+  };
+  draw(t0);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
