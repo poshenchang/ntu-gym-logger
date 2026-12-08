@@ -8,6 +8,7 @@ from pathlib import Path
 
 DATA = Path(__file__).with_name("data.csv")
 MAX_GAP = timedelta(hours=1)
+STUCK = timedelta(hours=1)
 
 
 def opening_window(day):
@@ -21,7 +22,7 @@ def opening_window(day):
         # Fourth Monday of the month: gym and pool closed until 17:00.
         start, end = time(17), time(22)
     else:
-        start, end = time(8), time(22)
+        start, end = time(6), time(22)
     return datetime.combine(day, start), datetime.combine(day, end)
 
 
@@ -36,6 +37,29 @@ def open_time_between(a, b):
             total += overlap
         day += timedelta(days=1)
     return total
+
+
+def stuck_stretches(rows, min_length=STUCK):
+    """Stretches where a venue's count stays identical for min_length or longer during
+    opening hours on one day: the site's counter froze (or the venue was shut) while its
+    clock kept updating. Returns [(venue, first, last, count, readings)]."""
+    by_venue = defaultdict(list)
+    for r in rows:
+        t = datetime.strptime(r["site_updated_at"], "%Y-%m-%d %H:%M")
+        lo, hi = opening_window(t.date())
+        if lo <= t < hi:
+            by_venue[r["venue"]].append((t, int(r["count"])))
+    out = []
+    for venue, seq in by_venue.items():
+        start = 0
+        for i in range(1, len(seq) + 1):
+            if i < len(seq) and seq[i][1] == seq[start][1] and seq[i][0].date() == seq[start][0].date():
+                continue
+            first, last = seq[start][0], seq[i - 1][0]
+            if last - first >= min_length:
+                out.append((venue, first, last, seq[start][1], i - start))
+            start = i
+    return out
 
 
 def check(rows):
@@ -67,6 +91,9 @@ def main():
     problems = check(rows)
     for p in problems:
         print(p)
+    # Not a logger fault, so reported without failing; heatmap.py leaves these readings out.
+    for venue, first, last, count, n in stuck_stretches(rows):
+        print(f"note: {venue} stuck at {count} from {first:%Y-%m-%d %H:%M} to {last:%H:%M} ({n} readings)")
     print(f"{len(rows)} rows, {len(problems)} problem(s)")
     return 1 if problems else 0
 

@@ -73,6 +73,7 @@
   .meter i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; transition: width .6s cubic-bezier(.2,.8,.2,1); }
   .meter b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: .55; }
   .hero .foot { grid-column: 1 / -1; font-size: 12px; color: var(--faint); }
+  .hero .warn { color: oklch(.8 .15 70); }
 
   .today { padding: 14px 12px 12px; margin-bottom: 14px; }
   .today h2, .card h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
@@ -212,7 +213,8 @@ const D = JSON.parse(document.getElementById("data").textContent);
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const SLOTS = [];
-for (let h = 8; h < 22; h++) for (const m of ["00", "30"]) SLOTS.push(String(h).padStart(2, "0") + ":" + m);
+const firstOpen = Math.min(...D.hours.map(h => +h[0].slice(0, 2))), lastClose = Math.max(...D.hours.map(h => +h[1].slice(0, 2)));
+for (let h = firstOpen; h < lastClose; h++) for (const m of ["00", "30"]) SLOTS.push(String(h).padStart(2, "0") + ":" + m);
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -298,7 +300,9 @@ function renderHero() {
       <i style="width:${Math.min(100, L.count / v.max * 100)}%;background:${heat(ratio)}"></i>
       <b style="left:${v.optimal / v.max * 100}%" title="optimal"></b>
     </div>
-    <div class="foot">Updated ${esc(at)} (${age}) · bar marker = optimal (${v.optimal})</div>`;
+    <div class="foot">${v.stuck_since
+      ? `<span class="warn">Counter looks frozen: unchanged since ${esc(v.stuck_since)}.</span> `
+      : ""}Updated ${esc(at)} (${age}) · bar marker = optimal (${v.optimal})</div>`;
 }
 function nextOpen(now) {
   for (let k = 0; k < 8; k++) {
@@ -610,7 +614,8 @@ function render() {
   if ($("sheet").open && sheetKey) openSheet(sheetKey);
   const f = D.first ? new Date(D.first + "T00:00:00+08:00") : null;
   $("foot").textContent = f
-    ? `${D.samples.toLocaleString()} readings since ${f.getMonth() + 1}/${f.getDate()} · opening hours only · times in Taipei`
+    ? `${D.samples.toLocaleString()} readings since ${f.getMonth() + 1}/${f.getDate()} · opening hours only`
+      + (D.stuck ? ` · ${D.stuck.toLocaleString()} from a frozen counter left out` : "") + " · times in Taipei"
     : "No data yet";
 }
 render();

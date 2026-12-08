@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from statistics import median
 
-from check import opening_window
+from check import opening_window, stuck_stretches
 
 DATA = Path(__file__).with_name("data.csv")
 OUT = Path(__file__).with_name("docs") / "index.html"
@@ -23,12 +23,16 @@ def slot_of(t):
 
 
 def aggregate(rows):
-    """{venue: {(weekday, slot): [(date, count, optimal), ...]}}, opening hours only."""
+    """{venue: {(weekday, slot): [(date, count, optimal), ...]}}, opening hours only,
+    leaving out stretches where the site's counter was stuck."""
+    stuck = defaultdict(list)
+    for venue, first, last, _, _ in stuck_stretches(rows):
+        stuck[venue].append((first, last))
     cells = defaultdict(lambda: defaultdict(list))
     for r in rows:
         t = datetime.strptime(r["site_updated_at"], "%Y-%m-%d %H:%M")
         lo, hi = opening_window(t.date())
-        if not lo <= t < hi:
+        if not lo <= t < hi or any(a <= t <= b for a, b in stuck[r["venue"]]):
             continue
         cells[r["venue"]][(t.weekday(), slot_of(t))].append(
             (t.date(), int(r["count"]), int(r["optimal"]))
@@ -39,6 +43,7 @@ def aggregate(rows):
 def payload(rows):
     """Everything the page needs, as a JSON-serialisable dict."""
     agg = aggregate(rows)
+    stretches = stuck_stretches(rows)
     first = min((d for v in agg.values() for s in v.values() for d, _, _ in s), default=None)
     hours = []
     for wd in range(7):
@@ -66,6 +71,9 @@ def payload(rows):
             "optimal": int(latest["optimal"]) if latest else None,
             "max": int(latest["max"]) if latest else None,
             "latest": {"at": latest["site_updated_at"], "count": int(latest["count"])} if latest else None,
+            # set when the latest reading is part of a stuck stretch
+            "stuck_since": next((f"{first:%H:%M}" for v, first, last, _, _ in stretches
+                                 if v == name and latest and f"{last:%Y-%m-%d %H:%M}" == latest["site_updated_at"]), None),
             "cells": cells,
         })
 
@@ -73,6 +81,7 @@ def payload(rows):
         "first": first.isoformat() if first else None,
         "last": rows[-1]["site_updated_at"] if rows else None,
         "samples": len(rows),
+        "stuck": sum(n for *_, n in stretches),
         "hours": hours,
         "venues": venues,
     }
